@@ -1,0 +1,14 @@
+[Unit]
+Description=Costco Receipt & Price Tracker Web App and API
+After=network.target
+
+[Service]
+Type=simple
+User=YOUR_LINUX_USER
+WorkingDirectory=/path/to/costco-canada-price-tracker/web
+ExecStart=/path/to/costco-canada-price-tracker/venv/bin/python3 /path/to/costco-canada-price-tracker/web/app/server.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

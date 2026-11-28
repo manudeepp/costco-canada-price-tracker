@@ -1,0 +1,14 @@
+[Unit]
+Description=Costco Receipt Inbox Watcher
+After=network.target
+
+[Service]
+Type=simple
+User=YOUR_LINUX_USER
+WorkingDirectory=/path/to/costco-canada-price-tracker/engine
+ExecStart=/path/to/costco-canada-price-tracker/venv/bin/python3 /path/to/costco-canada-price-tracker/engine/scripts/watcher.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

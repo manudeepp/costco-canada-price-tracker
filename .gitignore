@@ -1,0 +1,29 @@
+# Secrets & local environment
+.env
+.env.*
+!.env.example
+.session_secret
+
+# Python / virtualenvs
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Logs, locks & temp files
+*.log
+*.lock
+*.tmp
+.DS_Store
+
+# Personal receipts, PDFs & tracker runtime state
+inbox/
+data/
+processed/
+archive/
+engine/inbox/
+engine/data/
+engine/processed/
+engine/archive/
+*.pdf

@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#e11d48" />
+  <title>Costco Receipt &amp; Price Tracker</title>
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="/icon.svg" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <!-- Login Screen -->
+  <div id="login-view" class="login-screen hidden">
+    <div class="login-box">
+      <div class="brand" style="margin-bottom: 1rem;">
+        <img src="/icon.svg" alt="Costco Tracker" />
+        <span>Costco Receipt &amp; Price Tracker</span>
+      </div>
+      <p style="color: var(--muted); font-size: 0.88rem; margin-top: 0;">
+        Enter your household access PIN/password to open the dashboard.
+      </p>
+      <form id="login-form">
+        <div class="form-group" style="margin-bottom: 0.9rem;">
+          <label for="login-pin">Access PIN / Password</label>
+          <input type="password" id="login-pin" placeholder="Enter PIN or password" required autocomplete="current-password" />
+        </div>
+        <button type="submit" class="btn btn-primary" style="width: 100%;">Unlock Dashboard</button>
+      </form>
+      <p id="login-error" style="color: var(--red); font-size: 0.83rem; margin-top: 0.75rem;" class="hidden"></p>
+    </div>
+  </div>
+
+  <!-- Authenticated App View -->
+  <div id="app-view" class="hidden">
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand">
+          <img src="/icon.svg" alt="Logo" />
+          <span>Costco Price Tracker</span>
+        </div>
+        <div class="status-pills">
+          <span class="pill" title="Receipt Inbox Watcher Service">
+            <span id="dot-watcher" class="dot"></span>
+            <span id="lbl-watcher">Watcher</span>
+          </span>
+          <span class="pill" title="Local Ollama LLM Server">
+            <span id="dot-ollama" class="dot"></span>
+            <span id="lbl-ollama">Ollama</span>
+          </span>
+          <button id="btn-run-matcher" class="btn btn-sm btn-primary" title="Scrape deals website right now">
+            Check Prices Now
+          </button>
+          <button id="btn-refresh" class="btn btn-sm">Refresh</button>
+          <button id="btn-logout" class="btn btn-sm">Lock</button>
+        </div>
+      </div>
+    </header>
+
+    <nav class="nav-tabs">
+      <button class="tab-btn active" data-tab="tab-overview">Dashboard &amp; Price Drops</button>
+      <button class="tab-btn" data-tab="tab-upload">Drop / Upload PDF</button>
+      <button class="tab-btn" data-tab="tab-receipts">Receipts &amp; PDFs</button>
+      <button class="tab-btn" data-tab="tab-catalog">Item Price History</button>
+      <button class="tab-btn" data-tab="tab-settings">Settings (LLM / Scraper / Email)</button>
+    </nav>
+
+    <main class="container">
+      <!-- TAB 1: DASHBOARD, SEPARATED 30D/90D DROPS & VISUAL ANALYTICS -->
+      <section id="tab-overview" class="tab-panel">
+        <!-- Time Period Filter Bar -->
+        <div class="filter-bar">
+          <div style="display:flex;align-items:center;gap:0.65rem;flex-wrap:wrap;">
+            <span style="font-size:0.82rem;font-weight:700;color:var(--muted);text-transform:uppercase;">Analytics Period:</span>
+            <div class="period-pills">
+              <button type="button" class="period-btn active" data-period="all">All Time</button>
+              <button type="button" class="period-btn" data-period="year">This Year</button>
+              <button type="button" class="period-btn" data-period="30d">Last 30 Days</button>
+              <button type="button" class="period-btn" data-period="month">This Month</button>
+              <button type="button" class="period-btn" data-period="week">Last 7 Days (Week)</button>
+            </div>
+          </div>
+          <div style="display:flex;align-items:center;gap:0.5rem;">
+            <label for="month-picker" style="font-size:0.78rem;color:var(--muted);white-space:nowrap;">Or Pick Month:</label>
+            <select id="month-picker" style="width:145px;padding:0.35rem 0.6rem;font-size:0.82rem;">
+              <option value="">— Select —</option>
+            </select>
+            <button type="button" id="btn-toggle-ignored" class="btn btn-sm hidden">Show Ignored (0)</button>
+          </div>
+        </div>
+
+        <!-- 4 Executive Financial & Claimable KPI Cards -->
+        <div class="grid-kpis">
+          <div class="kpi-card highlight-blue">
+            <div class="kpi-label" id="kpi-spend-title">Gross vs. Net Spend (All Time)</div>
+            <div class="kpi-value" id="kpi-net-spend">$0.00 <span style="font-size:0.88rem;font-weight:600;color:var(--muted);">Net</span></div>
+            <div class="kpi-sub" id="kpi-gross-spend">Gross: $0.00 • 0 trips • Avg $0.00/trip</div>
+          </div>
+
+          <div class="kpi-card highlight-purple">
+            <div class="kpi-label" id="kpi-refunded-title">Total Refund &amp; Savings Claimed</div>
+            <div class="kpi-value" id="kpi-refunded-total">$0.00</div>
+            <div class="kpi-sub" id="kpi-refunded-breakdown">Returns: $0.00 • Price Matches: $0.00</div>
+          </div>
+
+          <div class="kpi-card highlight-green">
+            <div class="kpi-label">30-Day Instant Price Matches Ready</div>
+            <div class="kpi-value" id="kpi-30d-savings" style="color:#34d399;">$0.00</div>
+            <div class="kpi-sub" id="kpi-30d-sub">0 items in 30-day desk adjustment window</div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-label">90-Day Return &amp; Rebuy Matches</div>
+            <div class="kpi-value" id="kpi-90d-savings" style="color:#38bdf8;">$0.00</div>
+            <div class="kpi-sub" id="kpi-90d-sub">0 items in 31–90 day return window</div>
+          </div>
+        </div>
+
+        <!-- SECTION A: 30-DAY INSTANT PRICE ADJUSTMENTS -->
+        <div class="card card-30d">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title" style="color:#34d399;">1. 30-Day Instant Price Adjustments (&le;30 Days Old)</h2>
+              <span style="font-size: 0.8rem; color: var(--muted);">
+                Show the receipt PDF at Costco customer service for an instant refund of the difference — no need to bring the product.
+              </span>
+            </div>
+            <span class="badge badge-30d" id="badge-30d-summary">0 matches • $0.00</span>
+          </div>
+          <div id="drops-30d-container" class="drop-grid"></div>
+        </div>
+
+        <!-- SECTION B: 90-DAY RETURN & REBUY OPPORTUNITIES -->
+        <div class="card card-90d">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title" style="color:#38bdf8;">2. 90-Day Return &amp; Rebuy Matches (31–90 Days Old)</h2>
+              <span style="font-size: 0.8rem; color: var(--muted);">
+                Past the 30-day price adjustment window — buy the item at today's sale price and return it using the older higher-priced receipt PDF.
+              </span>
+            </div>
+            <span class="badge badge-90d" id="badge-90d-summary">0 matches • $0.00</span>
+          </div>
+          <div id="drops-90d-container" class="drop-grid"></div>
+        </div>
+
+        <!-- VISUAL CHARTS ROW -->
+        <div class="charts-grid">
+          <!-- Chart 1: Gross vs Net Spend & Refunds Trend -->
+          <div class="card" style="margin-bottom:0;">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title" id="chart-trend-title">Gross vs. Net Spend &amp; Refunds Trend</h2>
+                <div class="form-hint">Gray = Gross Spend • Blue = Net Spend • Green = Returned / Price-Matched</div>
+              </div>
+            </div>
+            <div id="chart-spend-trend" class="bar-chart"></div>
+          </div>
+
+          <!-- Chart 2: Spend by Item Price Tier & Shopping Day of Week -->
+          <div class="card" style="margin-bottom:0;">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Spend Breakdown by Item Price Tier &amp; Day of Week</h2>
+                <div class="form-hint" id="tier-subtitle">Where your Costco budget goes in the selected period</div>
+              </div>
+            </div>
+            <div id="chart-price-tiers"></div>
+            <div style="margin-top:1rem;border-top:1px solid var(--border);padding-top:0.85rem;">
+              <div style="font-size:0.78rem;font-weight:700;color:var(--muted);text-transform:uppercase;margin-bottom:0.5rem;">
+                Spend by Day of Week &amp; Shopping Cadence
+              </div>
+              <div id="chart-weekday-spend"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TOP 5 COSTLIEST SINGLE PURCHASES & TOP 10 REPEAT PURCHASES -->
+        <div class="charts-grid">
+          <!-- Top 5 Single Costliest Purchases -->
+          <div class="card" style="margin-bottom:0;">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title" id="top5-title">Top 5 Single Costliest Purchases</h2>
+                <div class="form-hint">Highest single-item purchases in the selected time period</div>
+              </div>
+            </div>
+            <div id="top5-costliest-container" class="table-wrap"></div>
+          </div>
+
+          <!-- Top 10 Repeat Purchases -->
+          <div class="card" style="margin-bottom:0;">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title" id="top10-title">Top 10 Repeat Purchases</h2>
+                <div class="form-hint">Most frequently bought staples in the selected time period</div>
+              </div>
+            </div>
+            <div id="top10-repeat-container" class="table-wrap"></div>
+          </div>
+        </div>
+
+        <!-- SMART COSTCO INSIGHTS: PRICE INFLATION/DEFLATION, BIGGEST TRIPS & REFUND RECEIPTS -->
+        <div class="charts-grid" style="margin-top:1rem;">
+          <div class="card" style="margin-bottom:0;">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Personal Price-Change Detector (Across Your Trips)</h2>
+                <div class="form-hint">Items you bought multiple times where Costco's price changed between visits</div>
+              </div>
+            </div>
+            <div id="price-changes-container" class="table-wrap"></div>
+          </div>
+
+          <div class="card" style="margin-bottom:0;">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Top 5 Biggest Shopping Trips &amp; Scanned Refund PDFs</h2>
+                <div class="form-hint">Largest single receipts in period + all processed REFUND_*.pdf receipts</div>
+              </div>
+            </div>
+            <div id="biggest-trips-container" class="table-wrap"></div>
+            <div id="refund-audit-container" style="margin-top:0.9rem;"></div>
+          </div>
+        </div>
+
+        <!-- EXPIRING SOON & LOGS -->
+        <div class="charts-grid" style="margin-top:1rem;">
+          <div class="card" style="margin-bottom:0;">
+            <div class="card-header">
+              <h2 class="card-title">Expiring Within 7 Days ($10+ Items)</h2>
+            </div>
+            <div id="expiring-container" class="table-wrap"></div>
+          </div>
+
+          <div class="card" style="margin-bottom:0;">
+            <div class="card-header">
+              <h2 class="card-title">Recent Price Matcher Logs</h2>
+            </div>
+            <pre id="logs-container" style="background:#0f172a;padding:0.75rem;border-radius:8px;font-size:0.76rem;max-height:210px;overflow:auto;border:1px solid var(--border);margin:0;"></pre>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: UPLOAD / DROP PDF -->
+      <section id="tab-upload" class="tab-panel hidden">
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">Drop or Select Costco Receipt PDFs</h2>
+            <button id="btn-process-inbox" class="btn btn-sm">Process Inbox Folder Now</button>
+          </div>
+          <div id="upload-dropzone" class="dropzone">
+            <input type="file" id="pdf-file-input" accept="application/pdf,.pdf" multiple class="hidden" />
+            <div style="font-size: 1.05rem; font-weight: 700; margin-bottom: 0.35rem;">
+              Tap to choose PDF receipt(s) or drag &amp; drop here
+            </div>
+            <div style="font-size: 0.83rem; color: var(--muted);">
+              Supports both standard purchase receipts and "APPROVED - REFUND" receipts. Automatically extracts items with your local Ollama LLM and checks for price drops.
+            </div>
+          </div>
+          <div id="upload-status" style="margin-top: 1rem;"></div>
+        </div>
+
+        <div class="card">
+          <h3 class="card-title" style="margin-bottom: 0.5rem;">Cross-Device &amp; Mobile Sharing Tips</h3>
+          <ul style="color: var(--muted); font-size: 0.86rem; padding-left: 1.2rem; margin: 0;">
+            <li><strong>Android (Install as App):</strong> Open this site over HTTPS (`tailscale serve`) in Chrome and tap <em>Install App</em>. You can then share PDFs straight from Gmail or the Costco app via Android's native <strong>Share &rarr; CostcoTracker</strong> sheet!</li>
+            <li><strong>iPhone / iPad / Mac / Windows:</strong> Tap <em>Add to Home Screen</em> on iOS or bookmark on desktop, then tap the dropzone above to upload any receipt PDF from Files/iCloud/Downloads.</li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- TAB 3: RECEIPTS & PDFs -->
+      <section id="tab-receipts" class="tab-panel hidden">
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">Receipts Explorer (Active, Archived &amp; Refund PDFs)</h2>
+            <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+              <input type="search" id="receipt-search" placeholder="Search item name, ID, or bill #..." style="width:240px;" />
+              <select id="receipt-scope-filter" style="width:160px;">
+                <option value="active">Active (&le;90d)</option>
+                <option value="archive">Archived (&gt;90d)</option>
+                <option value="all">All Receipts</option>
+              </select>
+            </div>
+          </div>
+          <div id="receipts-container"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">Processed Refund Receipt PDFs</h2>
+          </div>
+          <div id="refund-pdfs-container"></div>
+        </div>
+      </section>
+
+      <!-- TAB 4: ITEM PRICE HISTORY CATALOG -->
+      <section id="tab-catalog" class="tab-panel hidden">
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">Purchased Item Price History</h2>
+            <input type="search" id="catalog-search" placeholder="Filter by item name or Costco ID..." style="width:260px;" />
+          </div>
+          <div id="catalog-container" class="table-wrap"></div>
+        </div>
+      </section>
+
+      <!-- TAB 5: SETTINGS (LLM, SCRAPER, EMAIL, PIN) -->
+      <section id="tab-settings" class="tab-panel hidden">
+        <form id="settings-form">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">1. Local Ollama Server &amp; Task-Specific LLMs</h2>
+                <div class="form-hint">Select which locally installed Ollama models handle receipt parsing, categorization, and deal matching.</div>
+              </div>
+              <div style="display:flex;gap:0.45rem;">
+                <button type="button" id="btn-refresh-models" class="btn btn-sm">Refresh Installed Models</button>
+                <button type="button" id="btn-test-ollama" class="btn btn-sm btn-green">Test Receipt LLM</button>
+              </div>
+            </div>
+            <div class="form-grid">
+              <div class="form-group">
+                <label for="set-ollama-url">Ollama Generate API URL</label>
+                <input type="text" id="set-ollama-url" required />
+                <div class="form-hint">Default: http://localhost:11434/api/generate</div>
+              </div>
+              <div class="form-group">
+                <label for="set-ollama-model">Receipt Parsing LLM (JSON &amp; Discount Math)</label>
+                <input type="text" id="set-ollama-model" list="ollama-models-datalist" required />
+                <div class="form-hint" id="ollama-models-hint">Loading installed models...</div>
+              </div>
+              <div class="form-group">
+                <label for="set-ollama-category-model">Item Categorization / Naming LLM</label>
+                <input type="text" id="set-ollama-category-model" list="ollama-models-datalist" />
+                <div class="form-hint">Can use a smaller/faster model (e.g., qwen2.5:7b or llama3.1:8b)</div>
+              </div>
+              <div class="form-group">
+                <label for="set-ollama-assistant-model">Scraper / Deal Assistant LLM</label>
+                <input type="text" id="set-ollama-assistant-model" list="ollama-models-datalist" />
+                <div class="form-hint">Model used for assisted deal parsing</div>
+              </div>
+              <div class="form-group">
+                <label for="set-ollama-timeout">Ollama Timeout (Seconds)</label>
+                <input type="number" id="set-ollama-timeout" min="10" max="1800" required />
+              </div>
+            </div>
+            <datalist id="ollama-models-datalist"></datalist>
+            <div id="installed-models-chips" style="margin-top:0.75rem;"></div>
+            <div id="ollama-test-output" style="margin-top:0.75rem;"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">2. Regional Costco Deals Website (East / West / Custom)</h2>
+                <div class="form-hint">Switch between Costco East (`cocoeast.ca`), Costco West (`cocowest.ca`), or another regional deals website.</div>
+              </div>
+              <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+                <button type="button" class="btn btn-sm" id="preset-east">Preset: Costco East (cocoeast.ca)</button>
+                <button type="button" class="btn btn-sm" id="preset-west">Preset: Costco West (cocowest.ca)</button>
+                <button type="button" class="btn btn-sm btn-green" id="btn-test-scraper">Test Scraper Live</button>
+              </div>
+            </div>
+            <div class="form-grid">
+              <div class="form-group">
+                <label for="set-scraper-url">Deals Website Base URL (HTTPS)</label>
+                <input type="url" id="set-scraper-url" required />
+              </div>
+              <div class="form-group">
+                <label for="set-scraper-prefix">Post URL Path Prefix</label>
+                <input type="text" id="set-scraper-prefix" required />
+                <div class="form-hint">Default: /costco-</div>
+              </div>
+              <div class="form-group">
+                <label for="set-scraper-keywords">Post URL Match Keywords (Comma-Separated)</label>
+                <input type="text" id="set-scraper-keywords" required />
+                <div class="form-hint">Default: sale,weekend,weekly,treasure,super</div>
+              </div>
+              <div class="form-group">
+                <label for="set-scraper-regex">Sale Item Regex: (item_id) (description) $(price)</label>
+                <input type="text" id="set-scraper-regex" required />
+                <div class="form-hint">Default: ^(\d{5,8})\s+(.*)\$(\d+\.\d{2})</div>
+              </div>
+            </div>
+            <div id="scraper-test-output" style="margin-top:0.75rem;"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">3. Email &amp; Gmail App Password Configuration</h2>
+                <div class="form-hint">Your saved Gmail App Password is never sent back to the browser. Leave the password blank to keep your existing one.</div>
+              </div>
+              <button type="button" id="btn-test-email" class="btn btn-sm btn-green">Send Test Email</button>
+            </div>
+            <div class="form-grid">
+              <div class="form-group">
+                <label for="set-smtp-host">SMTP Host</label>
+                <input type="text" id="set-smtp-host" required />
+              </div>
+              <div class="form-group">
+                <label for="set-smtp-port">SMTP Port</label>
+                <input type="number" id="set-smtp-port" min="1" max="65535" required />
+              </div>
+              <div class="form-group">
+                <label for="set-smtp-sender">Sender Gmail Address</label>
+                <input type="email" id="set-smtp-sender" required />
+              </div>
+              <div class="form-group">
+                <label for="set-smtp-password">Gmail App Password</label>
+                <input type="password" id="set-smtp-password" placeholder="Leave blank to keep existing password" autocomplete="new-password" />
+                <div class="form-hint" id="smtp-password-status"></div>
+              </div>
+              <div class="form-group" style="grid-column: 1 / -1;">
+                <label for="set-smtp-receiver">Alert Recipients (Comma-Separated Emails)</label>
+                <input type="text" id="set-smtp-receiver" required />
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h2 class="card-title">4. Adjustment Windows, Safety Limits &amp; Tailscale</h2>
+            </div>
+            <div class="form-grid">
+              <div class="form-group">
+                <label for="set-price-adj-days">Price Adjustment Window (Days)</label>
+                <input type="number" id="set-price-adj-days" min="1" max="365" required />
+              </div>
+              <div class="form-group">
+                <label for="set-return-days">Return &amp; Rebuy Window (Days)</label>
+                <input type="number" id="set-return-days" min="1" max="730" required />
+              </div>
+              <div class="form-group">
+                <label for="set-poll-interval">Watcher Poll Interval (Seconds)</label>
+                <input type="number" id="set-poll-interval" min="1" max="3600" required />
+              </div>
+              <div class="form-group">
+                <label for="set-max-pdf-mb">Max PDF Upload Size (MB)</label>
+                <input type="number" id="set-max-pdf-mb" min="1" max="200" required />
+              </div>
+              <div class="form-group">
+                <label for="set-trust-ts">Trust Tailscale Identity Header (via tailscale serve)</label>
+                <select id="set-trust-ts">
+                  <option value="false">Disabled (Always require PIN cookie)</option>
+                  <option value="true">Enabled (Auto-login allowed Tailscale users)</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="set-ts-users">Allowed Tailscale Logins (Comma-Separated)</label>
+                <input type="text" id="set-ts-users" placeholder="user1@gmail.com,user2@gmail.com" />
+              </div>
+            </div>
+            <div style="margin-top: 1rem;">
+              <button type="submit" class="btn btn-primary">Save All Configuration Changes</button>
+            </div>
+          </div>
+        </form>
+
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">5. Change Web Dashboard Access PIN / Password</h2>
+          </div>
+          <form id="pin-form" class="form-grid" style="align-items: end;">
+            <div class="form-group">
+              <label for="cur-pin">Current PIN / Password</label>
+              <input type="password" id="cur-pin" required />
+            </div>
+            <div class="form-group">
+              <label for="new-pin">New PIN / Password (4+ chars)</label>
+              <input type="password" id="new-pin" minlength="4" required />
+            </div>
+            <div>
+              <button type="submit" class="btn">Update PIN / Password</button>
+            </div>
+          </form>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Modal for PDF Preview or Inline Receipt Item Editing -->
+  <div id="modal-backdrop" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="card-header">
+        <h3 id="modal-title" class="card-title">Details</h3>
+        <button type="button" id="modal-close" class="btn btn-sm">Close</button>
+      </div>
+      <div id="modal-body"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="/app.js"></script>
+</body>
+</html>
